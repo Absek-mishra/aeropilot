@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Simulation{% endblock %}
+
+{% block content %}
+<div class="sim-layout">
+
+  <!-- Left control panel -->
+  <div class="hud-panel">
+    <p class="hud-panel__label">Flight Controls</p>
+
+    <div class="control-group">
+      <label>Starting Point (X, Y)</label>
+      <div class="coord-row">
+        <input type="number" id="startX" min="0" max="43" value="1">
+        <input type="number" id="startY" min="0" max="25" value="1">
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>Destination (X, Y)</label>
+      <div class="coord-row">
+        <input type="number" id="destX" min="0" max="43" value="41">
+        <input type="number" id="destY" min="0" max="25" value="23">
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>Drone Speed <span class="range-value" id="speedVal">5</span></label>
+      <input type="range" id="speedSlider" min="1" max="10" value="5">
+    </div>
+
+    <div class="control-group">
+      <label>Drone Height (m) <span class="range-value" id="heightVal">50</span></label>
+      <input type="range" id="heightSlider" min="10" max="120" value="50">
+    </div>
+
+    <div class="control-group">
+      <label>Algorithm</label>
+      <select id="algoSelect" style="width:100%; background:var(--bg-navy); border:1px solid var(--line); color:var(--text-primary); font-family:var(--font-mono); padding:8px 9px; border-radius:4px;">
+        <option value="astar">A* (recommended)</option>
+        <option value="dijkstra">Dijkstra</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>Simulation Control</label>
+      <div class="sim-btn-row">
+        <button class="btn" id="btnStart">Start</button>
+        <button class="btn btn-outline" id="btnPause">Pause</button>
+        <button class="btn btn-outline" id="btnResume">Resume</button>
+        <button class="btn btn-outline" id="btnReset">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Center simulation area -->
+  <div class="sim-center">
+    <div class="hud-panel" style="padding:14px;">
+      <canvas id="simCanvas" width="880" height="520"></canvas>
+      <p class="canvas-hint">Click anywhere on the map during a run to drop a new obstacle and force a live re-route.</p>
+      <div class="legend">
+        <span><span class="swatch" style="background:#3a5470;"></span>Building</span>
+        <span><span class="swatch" style="background:#3f8f5c;"></span>Tree</span>
+        <span><span class="swatch" style="background:#a68a4d;"></span>Electric Pole</span>
+        <span><span class="swatch" style="background:rgba(255,92,92,0.5);"></span>Restricted Zone</span>
+        <span><span class="swatch" style="background:var(--accent-cyan);"></span>Flight Path</span>
+        <span><span class="swatch" style="background:var(--accent-amber);"></span>Drone</span>
+      </div>
+    </div>
+
+    <div class="hud-panel">
+      <p class="hud-panel__label">Pathfinding Log</p>
+      <div class="telemetry-log" id="telemetryLog">
+        <div class="log-line">System idle. Press Start to begin mission.<span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right information panel -->
+  <div class="hud-panel">
+    <p class="hud-panel__label">Telemetry</p>
+    <div class="info-list">
+      <div class="row"><span>Current Coordinates</span><span id="infoCurrent">—</span></div>
+      <div class="row"><span>Destination Coordinates</span><span id="infoDest">—</span></div>
+      <div class="row"><span>Distance Remaining</span><span id="infoDistance">—</span></div>
+      <div class="row"><span>Current Speed</span><span id="infoSpeed">—</span></div>
+      <div class="row"><span>Obstacles Detected</span><span id="infoObstacles">0</span></div>
+      <div class="row"><span>Flight Status</span><span><span class="flight-status idle" id="infoFlightStatus">Idle</span></span></div>
+      <div class="row"><span>Mission Status</span><span id="infoMission">Standing By</span></div>
+      <div class="row"><span>Est. Time Remaining</span><span id="infoETA">—</span></div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/simulation.js') }}"></script>
+{% endblock %}

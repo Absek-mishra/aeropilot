@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero">
+  <div class="skyline-wallpaper">
+    <div class="radar-sweep"></div>
+    <span class="drone-flightpath">🛰️</span>
+    <svg viewBox="0 0 1200 220" preserveAspectRatio="none">
+      <rect x="20" y="90" width="60" height="130" fill="#0f1c2e"/>
+      <rect x="90" y="60" width="45" height="160" fill="#101f33"/>
+      <rect x="150" y="110" width="70" height="110" fill="#0d1826"/>
+      <rect x="250" y="40" width="50" height="180" fill="#122238"/>
+      <rect x="320" y="95" width="55" height="125" fill="#0f1c2e"/>
+      <rect x="400" y="70" width="65" height="150" fill="#101f33"/>
+      <rect x="480" y="115" width="45" height="105" fill="#0d1826"/>
+      <rect x="560" y="50" width="60" height="170" fill="#122238"/>
+      <rect x="650" y="100" width="50" height="120" fill="#0f1c2e"/>
+      <rect x="720" y="65" width="70" height="155" fill="#101f33"/>
+      <rect x="810" y="120" width="45" height="100" fill="#0d1826"/>
+      <rect x="880" y="80" width="55" height="140" fill="#122238"/>
+      <rect x="960" y="105" width="60" height="115" fill="#0f1c2e"/>
+      <rect x="1040" y="55" width="50" height="165" fill="#101f33"/>
+      <rect x="1110" y="95" width="65" height="125" fill="#0d1826"/>
+    </svg>
+  </div>
+
+  <div class="dashboard-hero__inner">
+    <div>
+      <span class="eyebrow">Software Demonstration · Path Planning Engine</span>
+      <h1>Autonomous Drone <span>Navigation</span> &amp; Obstacle Avoidance</h1>
+      <p>
+        This project simulates how a drone can plan a route from a starting point to a
+        destination while automatically avoiding buildings, trees, electric poles, and
+        restricted no-fly zones. It uses graph-search pathfinding (A* and Dijkstra) and
+        rule-based replanning — not sensor input — checking the planned flight path against
+        known obstacle coordinates in real time.
+      </p>
+      <p>
+        Autonomous navigation matters because it removes the need for constant manual
+        piloting in survey, delivery, and inspection work. This platform exists to make the
+        underlying decision logic visible and testable in a browser, before any of it touches
+        real flight hardware.
+      </p>
+      <div class="hero-actions">
+        <a href="{{ url_for('simulation') }}" class="btn">Start Simulation</a>
+        <a href="{{ url_for('algorithm') }}" class="btn btn-outline">Learn Algorithm</a>
+      </div>
+    </div>
+
+    <div class="hud-panel info-panel">
+      <p class="hud-panel__label">Project Info</p>
+      <dl>
+        <div>
+          <dt>Current Version</dt>
+          <dd>v1.0.0 — Basic Autonomous Navigation</dd>
+        </div>
+        <div>
+          <dt>Project Status</dt>
+          <dd class="status-live">Active Development</dd>
+        </div>
+        <div>
+          <dt>Technologies Used</dt>
+          <dd>
+            <div class="tag-row">
+              <span class="tag">HTML</span>
+              <span class="tag">CSS</span>
+              <span class="tag">JavaScript</span>
+              <span class="tag">Python + Flask</span>
+              <span class="tag">Canvas API</span>
+              <span class="tag">JSON</span>
+            </div>
+          </dd>
+        </div>
+        <div>
+          <dt>Main Features</dt>
+          <dd>A* &amp; Dijkstra pathfinding, live obstacle placement, real-time re-routing</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="feature-grid">
+  <div class="feature-card">
+    <h3>Static + Live Obstacles</h3>
+    <p>The city map ships with predefined buildings, trees, poles, and no-fly zones — and you can click the map mid-flight to add more.</p>
+  </div>
+  <div class="feature-card">
+    <h3>Real-Time Re-Routing</h3>
+    <p>Every new obstacle triggers a fresh collision check and route recalculation, visible in the live telemetry log.</p>
+  </div>
+  <div class="feature-card">
+    <h3>Algorithm Comparison</h3>
+    <p>Run A* against Dijkstra on the same map to compare path length, nodes explored, and computation time.</p>
+  </div>
+  <div class="feature-card">
+    <h3>Software-First Prototype</h3>
+    <p>This proves the navigation logic works. Embedded deployment to a physical flight controller is the next phase.</p>
+  </div>
+</section>
+{% endblock %}

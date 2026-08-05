@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero" style="min-height:200px; padding:36px 40px;">
+  <div class="skyline-wallpaper">
+    <div class="radar-sweep"></div>
+    <span class="drone-flightpath">🛰️</span>
+  </div>
+  <div style="position:relative; z-index:2;">
+    <span class="eyebrow">About the Project</span>
+    <h1 style="font-size:2rem; margin-top:8px;">Why This Project Exists</h1>
+    <p style="max-width:720px;">
+      Drones are already changing how survey, delivery, and inspection work gets done — but
+      most of that value depends on flight software that can make safe routing decisions on
+      its own. This project builds and tests that decision logic in software first: a city
+      map, a set of known obstacles, and two classic graph-search algorithms working
+      together to get a drone from a start point to a destination without a human steering
+      every second of the flight.
+    </p>
+  </div>
+</section>
+
+<div class="two-col" style="margin:20px 0;">
+  <div class="hud-panel">
+    <p class="hud-panel__label">Project Goal</p>
+    <p>
+      The goal is to demonstrate, end to end, how a drone could plan and continuously
+      re-plan a safe route around static and newly-discovered obstacles — using transparent,
+      explainable algorithms rather than a black box. Educationally, it's meant to make
+      pathfinding and collision checking tangible for anyone curious about how autonomous
+      systems actually decide where to go.
+    </p>
+  </div>
+  <div class="hud-panel">
+    <p class="hud-panel__label">Target Audience</p>
+    <div class="audience-grid">
+      <div class="audience-chip">Students</div>
+      <div class="audience-chip">Robotics Enthusiasts</div>
+      <div class="audience-chip">AI Learners</div>
+      <div class="audience-chip">Engineering Students</div>
+      <div class="audience-chip">Researchers</div>
+    </div>
+  </div>
+</div>
+
+<section class="hud-panel" style="margin-bottom:20px;">
+  <p class="hud-panel__label">System Architecture</p>
+  <div class="arch-flow">
+    <div class="arch-step">User enters start point, destination, and any new obstacles</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Flask Web Application</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Simulation Engine</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Map Parser (reads JSON map data) → Path Planner</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Path Planner runs A* and Dijkstra on the grid representation</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Collision Checking (path checked against obstacle / restricted-zone coordinates)</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Drone Movement Simulation</div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-step">Canvas Visualization (rendered back to the user)</div>
+  </div>
+</section>
+
+<section class="hud-panel" style="margin-bottom:20px;">
+  <p class="hud-panel__label">Future Roadmap</p>
+  <div class="roadmap">
+    <div>
+      <span class="version-tag">Version 1</span>
+      <ul>
+        <li>Basic autonomous navigation</li>
+        <li>Static obstacle avoidance</li>
+        <li>Interactive map</li>
+      </ul>
+    </div>
+    <div>
+      <span class="version-tag">Version 2</span>
+      <ul>
+        <li>Weather</li>
+        <li>Battery simulation</li>
+        <li>Wind effect</li>
+        <li>GPS error</li>
+      </ul>
+    </div>
+    <div>
+      <span class="version-tag">Version 3</span>
+      <ul>
+        <li>Multiple drones</li>
+        <li>Real 3D environment</li>
+        <li>Dynamic moving obstacles</li>
+        <li>Live camera feed</li>
+        <li>AI navigation</li>
+        <li>Real GPS integration</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="hud-panel">
+  <p class="hud-panel__label">About the Developer</p>
+  <div class="dev-card">
+    <div class="dev-avatar">AP</div>
+    <div>
+      <p>
+        My name is [Your Name], and I recently completed my Class 12 education with a
+        science background. I have always been drawn to [what specifically pulled you
+        toward drones/AI/robotics — a moment, a video, a problem you saw, a curiosity].
+      </p>
+      <p>
+        This project came from [why you chose this project specifically — e.g. an
+        interest in how machines make decisions on their own, or a fascination with
+        autonomous systems].
+      </p>
+      <p>
+        Going forward, I want to [a concrete goal — e.g. study computer science and
+        robotics, build real autonomous systems, work on AI-driven navigation for
+        real-world use cases like delivery drones or disaster response]. This project
+        represents my first step toward that goal — starting with the software logic
+        before eventually working with real hardware.
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Autonomous Drone Navigation{% endblock %} · AeroPath</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block extra_head %}{% endblock %}
+</head>
+<body class="page-{{ active_page }}">
+
+<header class="topbar">
+  <div class="topbar__left">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 40 40" width="30" height="30">
+        <polygon points="20,3 34,13 34,27 20,37 6,27 6,13" fill="none" stroke="var(--accent-amber)" stroke-width="1.6"/>
+        <circle cx="20" cy="20" r="5" fill="var(--accent-cyan)"/>
+        <line x1="20" y1="3" x2="20" y2="12" stroke="var(--accent-cyan)" stroke-width="1.4"/>
+        <line x1="20" y1="28" x2="20" y2="37" stroke="var(--accent-cyan)" stroke-width="1.4"/>
+      </svg>
+    </div>
+    <span class="brand">AeroPath</span>
+    <span class="page-name">/ {{ active_page|capitalize }}</span>
+  </div>
+  <nav class="topbar__nav">
+    <a href="{{ url_for('dashboard') }}" class="{{ 'is-active' if active_page=='dashboard' }}">Dashboard</a>
+    <a href="{{ url_for('simulation') }}" class="{{ 'is-active' if active_page=='simulation' }}">Simulation</a>
+    <a href="{{ url_for('algorithm') }}" class="{{ 'is-active' if active_page=='algorithm' }}">Algorithm</a>
+    <a href="{{ url_for('about') }}" class="{{ 'is-active' if active_page=='about' }}">About</a>
+  </nav>
+</header>
+
+<main class="page-content">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <span>&copy; 2026 AeroPath Project</span>
+  <span class="dot">•</span>
+  <span>Built by the developer</span>
+  <span class="dot">•</span>
+  <span>v1.0.0</span>
+</footer>
+
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

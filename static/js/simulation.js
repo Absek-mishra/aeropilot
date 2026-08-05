@@ -1,0 +1,394 @@
+/* ============================================================
+   Simulation Page — Canvas rendering + control wiring.
+   Pathfinding itself runs server-side (Flask /api/pathfind);
+   this file only renders the map, handles input, and animates
+   the drone along whatever path the API returns.
+   ============================================================ */
+
+(() => {
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+
+  let mapData = null;
+  let cell = 20;
+  let cols = 44, rows = 26;
+
+  let start = [1, 1];
+  let destination = [41, 23];
+  let extraObstacles = []; // user-placed, this run only
+  let currentPath = [];
+  let dronePos = null;         // {x, y} in grid-float coords, current position
+  let animFrame = null;
+  let running = false;
+  let paused = false;
+  let pathIndex = 0;
+  let subT = 0;
+
+  const els = {
+    startX: document.getElementById("startX"),
+    startY: document.getElementById("startY"),
+    destX: document.getElementById("destX"),
+    destY: document.getElementById("destY"),
+    speedSlider: document.getElementById("speedSlider"),
+    speedVal: document.getElementById("speedVal"),
+    heightSlider: document.getElementById("heightSlider"),
+    heightVal: document.getElementById("heightVal"),
+    algoSelect: document.getElementById("algoSelect"),
+    btnStart: document.getElementById("btnStart"),
+    btnPause: document.getElementById("btnPause"),
+    btnResume: document.getElementById("btnResume"),
+    btnReset: document.getElementById("btnReset"),
+    log: document.getElementById("telemetryLog"),
+    infoCurrent: document.getElementById("infoCurrent"),
+    infoDest: document.getElementById("infoDest"),
+    infoDistance: document.getElementById("infoDistance"),
+    infoSpeed: document.getElementById("infoSpeed"),
+    infoObstacles: document.getElementById("infoObstacles"),
+    infoFlightStatus: document.getElementById("infoFlightStatus"),
+    infoMission: document.getElementById("infoMission"),
+    infoETA: document.getElementById("infoETA"),
+  };
+
+  // ---------------- Map loading ----------------
+
+  async function loadMap() {
+    const res = await fetch("/api/map");
+    mapData = await res.json();
+    cols = mapData.grid_cols;
+    rows = mapData.grid_rows;
+    cell = mapData.cell_size;
+    canvas.width = cols * cell;
+    canvas.height = rows * cell;
+    start = mapData.default_start.slice();
+    destination = mapData.default_destination.slice();
+    els.startX.value = start[0]; els.startY.value = start[1];
+    els.destX.value = destination[0]; els.destY.value = destination[1];
+    els.speedSlider.value = mapData.default_speed;
+    els.heightSlider.value = mapData.default_height;
+    els.speedVal.textContent = mapData.default_speed;
+    els.heightVal.textContent = mapData.default_height;
+    drawScene();
+  }
+
+  // ---------------- Drawing ----------------
+
+  function obstacleColor(type) {
+    switch (type) {
+      case "building": return "#3a5470";
+      case "tree": return "#3f8f5c";
+      case "pole": return "#a68a4d";
+      case "restricted": return "rgba(255,92,92,0.45)";
+      default: return "#3a5470";
+    }
+  }
+
+  function drawGrid() {
+    ctx.strokeStyle = "rgba(79,216,232,0.05)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= cols; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * cell, 0);
+      ctx.lineTo(x * cell, rows * cell);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= rows; y++) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * cell);
+      ctx.lineTo(cols * cell, y * cell);
+      ctx.stroke();
+    }
+  }
+
+  function drawObstacles() {
+    if (!mapData) return;
+    mapData.obstacles.forEach(o => {
+      ctx.fillStyle = obstacleColor(o.type);
+      ctx.fillRect(o.x * cell, o.y * cell, o.w * cell, o.h * cell);
+      if (o.type === "restricted") {
+        ctx.strokeStyle = "rgba(255,92,92,0.8)";
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(o.x * cell + 1, o.y * cell + 1, o.w * cell - 2, o.h * cell - 2);
+        ctx.setLineDash([]);
+      }
+    });
+    extraObstacles.forEach(([gx, gy]) => {
+      ctx.fillStyle = "#ff5c5c";
+      ctx.fillRect(gx * cell, gy * cell, cell, cell);
+      ctx.strokeStyle = "#ffffff33";
+      ctx.strokeRect(gx * cell + 1, gy * cell + 1, cell - 2, cell - 2);
+    });
+  }
+
+  function drawMarkers() {
+    // start
+    ctx.fillStyle = "#52d68a";
+    ctx.beginPath();
+    ctx.arc(start[0] * cell + cell / 2, start[1] * cell + cell / 2, cell * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    // destination
+    ctx.strokeStyle = "#ffb454";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(destination[0] * cell + cell / 2, destination[1] * cell + cell / 2, cell * 0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(destination[0] * cell + cell / 2 - 6, destination[1] * cell + cell / 2);
+    ctx.lineTo(destination[0] * cell + cell / 2 + 6, destination[1] * cell + cell / 2);
+    ctx.moveTo(destination[0] * cell + cell / 2, destination[1] * cell + cell / 2 - 6);
+    ctx.lineTo(destination[0] * cell + cell / 2, destination[1] * cell + cell / 2 + 6);
+    ctx.stroke();
+  }
+
+  function drawPath() {
+    if (!currentPath.length) return;
+    ctx.strokeStyle = "#4fd8e8";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    currentPath.forEach(([gx, gy], i) => {
+      const px = gx * cell + cell / 2, py = gy * cell + cell / 2;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  }
+
+  function drawDrone() {
+    if (!dronePos) return;
+    const px = dronePos.x * cell + cell / 2, py = dronePos.y * cell + cell / 2;
+    ctx.save();
+    ctx.shadowColor = "#ffb454";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ffb454";
+    ctx.beginPath();
+    ctx.moveTo(px, py - 8);
+    ctx.lineTo(px + 7, py + 6);
+    ctx.lineTo(px - 7, py + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScene() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#060b15";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawGrid();
+    drawObstacles();
+    drawPath();
+    drawMarkers();
+    drawDrone();
+  }
+
+  // ---------------- Log ----------------
+
+  function pushLog(text, cls) {
+    const wasScrolledDown = els.log.scrollTop + els.log.clientHeight >= els.log.scrollHeight - 4;
+    const lines = els.log.querySelectorAll(".log-line");
+    lines.forEach(l => l.querySelector(".cursor")?.remove());
+    const div = document.createElement("div");
+    div.className = "log-line" + (cls ? " " + cls : "");
+    div.textContent = text;
+    const cursor = document.createElement("span");
+    cursor.className = "cursor";
+    div.appendChild(cursor);
+    els.log.appendChild(div);
+    if (wasScrolledDown) els.log.scrollTop = els.log.scrollHeight;
+  }
+
+  function logSequence(steps) {
+    steps.forEach((s, i) => {
+      const cls = s.toLowerCase().includes("no safe") ? "warn" : (s.toLowerCase().includes("found") || s.toLowerCase().includes("reached") ? "ok" : "");
+      setTimeout(() => pushLog(s, cls), i * 260);
+    });
+  }
+
+  // ---------------- Info panel ----------------
+
+  function updateInfoStatic() {
+    els.infoDest.textContent = `${destination[0]}, ${destination[1]}`;
+    els.infoSpeed.textContent = els.speedSlider.value;
+    els.infoObstacles.textContent = extraObstacles.length;
+  }
+
+  function setFlightStatus(state, label) {
+    els.infoFlightStatus.className = "flight-status " + state;
+    els.infoFlightStatus.textContent = label;
+  }
+
+  // ---------------- API ----------------
+
+  async function requestPath() {
+    const res = await fetch("/api/pathfind", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        start: dronePos ? [Math.round(dronePos.x), Math.round(dronePos.y)] : start,
+        destination,
+        extra_obstacles: extraObstacles,
+        algorithm: els.algoSelect.value,
+      }),
+    });
+    return res.json();
+  }
+
+  // ---------------- Animation ----------------
+
+  function stopAnimation() {
+    if (animFrame) cancelAnimationFrame(animFrame);
+    animFrame = null;
+  }
+
+  function animate() {
+    if (!running || paused) return;
+    if (!currentPath.length || pathIndex >= currentPath.length - 1) {
+      running = false;
+      setFlightStatus("arrived", "Arrived");
+      els.infoMission.textContent = "Mission Complete";
+      els.infoETA.textContent = "0s";
+      els.infoDistance.textContent = "0 cells";
+      pushLog("Destination Reached", "ok");
+      drawScene();
+      return;
+    }
+
+    const speed = parseFloat(els.speedSlider.value); // cells per second-ish
+    const [ax, ay] = currentPath[pathIndex];
+    const [bx, by] = currentPath[pathIndex + 1];
+    const segLen = Math.hypot(bx - ax, by - ay) || 1;
+    subT += (speed * 0.02) / segLen;
+
+    if (subT >= 1) {
+      subT = 0;
+      pathIndex++;
+      dronePos = { x: bx, y: by };
+    } else {
+      dronePos = { x: ax + (bx - ax) * subT, y: ay + (by - ay) * subT };
+    }
+
+    const remaining = currentPath.slice(pathIndex).reduce((acc, p, i, arr) => {
+      if (i === 0) return acc;
+      const [px, py] = arr[i - 1];
+      const [cx, cy] = p;
+      return acc + Math.hypot(cx - px, cy - py);
+    }, 0);
+
+    els.infoCurrent.textContent = `${dronePos.x.toFixed(1)}, ${dronePos.y.toFixed(1)}`;
+    els.infoDistance.textContent = `${remaining.toFixed(1)} cells`;
+    els.infoETA.textContent = `${(remaining / speed).toFixed(1)}s`;
+
+    drawScene();
+    animFrame = requestAnimationFrame(animate);
+  }
+
+  // ---------------- Controls ----------------
+
+  els.speedSlider.addEventListener("input", () => {
+    els.speedVal.textContent = els.speedSlider.value;
+    els.infoSpeed.textContent = els.speedSlider.value;
+  });
+  els.heightSlider.addEventListener("input", () => {
+    els.heightVal.textContent = els.heightSlider.value;
+  });
+
+  els.startX.addEventListener("change", () => { start[0] = clampInt(els.startX.value, 0, cols - 1); drawScene(); });
+  els.startY.addEventListener("change", () => { start[1] = clampInt(els.startY.value, 0, rows - 1); drawScene(); });
+  els.destX.addEventListener("change", () => { destination[0] = clampInt(els.destX.value, 0, cols - 1); updateInfoStatic(); drawScene(); });
+  els.destY.addEventListener("change", () => { destination[1] = clampInt(els.destY.value, 0, rows - 1); updateInfoStatic(); drawScene(); });
+
+  function clampInt(v, min, max) { return Math.max(min, Math.min(max, parseInt(v, 10) || 0)); }
+
+  async function startMission() {
+    extraObstacles = [];
+    dronePos = { x: start[0], y: start[1] };
+    pathIndex = 0; subT = 0;
+    els.infoMission.textContent = "Mission In Progress";
+    setFlightStatus("flying", "Flying");
+    updateInfoStatic();
+    pushLog("Mission Started");
+    pushLog("Reading Map Data");
+
+    const data = await requestPath();
+    currentPath = data.path || [];
+    if (!currentPath.length) {
+      setFlightStatus("blocked", "Blocked");
+      els.infoMission.textContent = "No Safe Route";
+      pushLog("No Safe Route Available", "warn");
+      drawScene();
+      return;
+    }
+    pushLog("Safe Route Found", "ok");
+    running = true; paused = false;
+    stopAnimation();
+    animate();
+  }
+
+  async function rerouteFromCurrentPosition() {
+    if (!running) return;
+    pushLog("Obstacle Registered in Path", "warn");
+    pushLog("Calculating New Route");
+    const data = await requestPath();
+    currentPath = data.path || [];
+    pathIndex = 0; subT = 0;
+    if (!currentPath.length) {
+      running = false;
+      setFlightStatus("blocked", "Blocked");
+      els.infoMission.textContent = "No Safe Route";
+      pushLog("No Safe Route Available", "warn");
+      drawScene();
+      return;
+    }
+    pushLog("Safe Route Found", "ok");
+    pushLog("Mission Continued");
+  }
+
+  canvas.addEventListener("click", async (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const gx = Math.floor(((e.clientX - rect.left) * scaleX) / cell);
+    const gy = Math.floor(((e.clientY - rect.top) * scaleY) / cell);
+    extraObstacles.push([gx, gy]);
+    els.infoObstacles.textContent = extraObstacles.length;
+    drawScene();
+    if (running && !paused) {
+      await rerouteFromCurrentPosition();
+    }
+  });
+
+  els.btnStart.addEventListener("click", startMission);
+
+  els.btnPause.addEventListener("click", () => {
+    if (!running) return;
+    paused = true;
+    setFlightStatus("idle", "Paused");
+    els.infoMission.textContent = "Mission Paused";
+    pushLog("Mission Paused");
+  });
+
+  els.btnResume.addEventListener("click", () => {
+    if (!running || !paused) return;
+    paused = false;
+    setFlightStatus("flying", "Flying");
+    els.infoMission.textContent = "Mission In Progress";
+    pushLog("Mission Resumed");
+    animate();
+  });
+
+  els.btnReset.addEventListener("click", () => {
+    running = false; paused = false;
+    stopAnimation();
+    currentPath = [];
+    extraObstacles = [];
+    dronePos = null;
+    pathIndex = 0; subT = 0;
+    setFlightStatus("idle", "Idle");
+    els.infoMission.textContent = "Standing By";
+    els.infoCurrent.textContent = "—";
+    els.infoDistance.textContent = "—";
+    els.infoETA.textContent = "—";
+    updateInfoStatic();
+    els.log.innerHTML = '<div class="log-line">System reset. Press Start to begin mission.<span class="cursor"></span></div>';
+    drawScene();
+  });
+
+  loadMap();
+})();

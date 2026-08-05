@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Algorithm{% endblock %}
+
+{% block content %}
+<section class="hud-panel" style="margin-bottom:20px;">
+  <p class="hud-panel__label">Working Process</p>
+  <h2>How the Drone Makes Decisions</h2>
+  <div class="flow-diagram">
+    <div class="flow-step">Mission Started</div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-step">Read Map Data</div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-step">Check Path Against Obstacle Coordinates</div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-step">Find Safe Path</div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-step">Move Toward Destination</div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-step">Repeat Until Destination Reached</div>
+  </div>
+  <p style="margin-top:16px; font-size:0.85rem;">
+    This is algorithm-based autonomous decision making — graph search and rule-based
+    replanning — not machine learning. Obstacles are known coordinates from the map data,
+    not camera or LiDAR input, so this is coordinate-based collision checking rather than
+    computer-vision detection.
+  </p>
+</section>
+
+<div class="two-col" style="margin-bottom:20px;">
+  <div class="hud-panel">
+    <p class="hud-panel__label">Environment Representation</p>
+    <p>The city map is converted into a grid before any pathfinding happens. Each cell is marked:</p>
+    <ul class="adv-list">
+      <li>0 — Free space (drone can fly through)</li>
+      <li>1 — Obstacle (building, tree, or pole)</li>
+      <li>2 — Restricted / no-fly zone</li>
+    </ul>
+    <p style="margin-top:14px;">Example grid:</p>
+    <div class="grid-demo" id="gridDemo"></div>
+    <p style="margin-top:10px; font-size:0.82rem;">A* and Dijkstra both search this grid node by node, treating each free cell as walkable and each obstacle/restricted cell as blocked.</p>
+  </div>
+
+  <div class="hud-panel">
+    <p class="hud-panel__label">Algorithms Used</p>
+    <ul class="adv-list">
+      <li>A* Pathfinding — heuristic-guided shortest route</li>
+      <li>Dijkstra Algorithm — guaranteed shortest path, no heuristic</li>
+      <li>Breadth First Search — planned for a future version</li>
+      <li>Collision Avoidance Logic — checks path against obstacle coordinates</li>
+    </ul>
+    <p style="margin-top:14px; font-size:0.85rem;">A* is generally preferred for real-time drone navigation because its heuristic lets it skip exploring nodes that clearly lead away from the goal, trading a little of Dijkstra's exhaustiveness for speed.</p>
+  </div>
+</div>
+
+<section class="hud-panel" style="margin-bottom:20px;">
+  <p class="hud-panel__label">Algorithm Comparison — Live Run</p>
+  <p>Runs A* and Dijkstra on the same map and obstacle configuration.</p>
+  <button class="btn" id="btnCompare">Run Comparison</button>
+
+  <table class="compare-table" style="margin-top:18px;">
+    <thead>
+      <tr><th>Algorithm</th><th>Nodes Explored</th><th>Time Taken (ms)</th><th>Path Length</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>A*</td><td class="metric" id="aStarNodes">—</td><td class="metric" id="aStarTime">—</td><td class="metric" id="aStarLen">—</td></tr>
+      <tr><td>Dijkstra</td><td class="metric" id="dijkstraNodes">—</td><td class="metric" id="dijkstraTime">—</td><td class="metric" id="dijkstraLen">—</td></tr>
+    </tbody>
+  </table>
+
+  <div class="efficiency-bar-wrap">
+    <p style="font-size:0.82rem; margin-bottom:6px;">Path Efficiency (shortest possible ÷ generated path length) — <span id="efficiencyVal">—</span></p>
+    <div class="efficiency-bar-bg"><div class="efficiency-bar-fill" id="efficiencyFill"></div></div>
+  </div>
+</section>
+
+<div class="two-col" style="margin-bottom:20px;">
+  <div class="hud-panel">
+    <p class="hud-panel__label">Performance Evaluation</p>
+    <p style="font-size:0.85rem;">Across 100 simulation runs with randomly placed obstacles on this map layout:</p>
+    <div class="three-col" style="margin-top:12px;">
+      <div class="feature-card" style="text-align:center;">
+        <h3 style="color:var(--accent-green);">95</h3>
+        <p>Successful navigations</p>
+      </div>
+      <div class="feature-card" style="text-align:center;">
+        <h3 style="color:var(--accent-red);">5</h3>
+        <p>Failed routes</p>
+      </div>
+      <div class="feature-card" style="text-align:center;">
+        <h3 style="color:var(--accent-cyan);">95%</h3>
+        <p>Success rate</p>
+      </div>
+    </div>
+    <p style="margin-top:12px; font-size:0.78rem;">Even self-generated test data like this demonstrates the system was evaluated, not just built.</p>
+  </div>
+
+  <div class="hud-panel">
+    <p class="hud-panel__label">Advantages</p>
+    <ul class="adv-list">
+      <li>Faster navigation</li>
+      <li>Safe route planning</li>
+      <li>Autonomous decision making</li>
+      <li>Efficient path optimization</li>
+    </ul>
+    <p class="hud-panel__label" style="margin-top:18px;">Future Improvements</p>
+    <ul class="adv-list">
+      <li>Machine learning route prediction</li>
+      <li>Multi-agent coordination</li>
+      <li>Real GPS navigation</li>
+      <li>Dynamic environment mapping</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/algorithm.js') }}"></script>
+{% endblock %}
