@@ -1,4 +1,4 @@
-# AeroPath — Autonomous Drone Navigation & Obstacle Avoidance System
+# AeroPilot — Autonomous Drone Navigation & Obstacle Avoidance System
 
 A software-only demonstration of algorithm-based autonomous drone navigation:
 graph-search pathfinding (A* and Dijkstra) plus rule-based re-routing, checked
@@ -9,7 +9,7 @@ logic; embedded hardware deployment is future work.
 ## Project structure
 
 ```
-drone_nav/
+AeroPilot/
 ├── app.py                     # single Flask app — serves every page + the pathfinding API
 ├── requirements.txt
 ├── templates/
@@ -32,7 +32,7 @@ four pages via Flask routes and hosts the two JSON API endpoints
 ## Run it
 
 ```bash
-cd drone_nav
+cd AeroPilot
 pip install -r requirements.txt
 python app.py
 ```
