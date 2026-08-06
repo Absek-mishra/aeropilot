@@ -19,6 +19,9 @@
   let currentPath = [];
   let dronePos = null;         // {x, y} in grid-float coords, current position
   let animFrame = null;
+  let gpsFrameCounter = 0;
+
+  const CELL_METERS = 25; // must match app.py's CELL_METERS
   let running = false;
   let paused = false;
   let pathIndex = 0;
@@ -47,6 +50,16 @@
     infoFlightStatus: document.getElementById("infoFlightStatus"),
     infoMission: document.getElementById("infoMission"),
     infoETA: document.getElementById("infoETA"),
+    windSpeedSlider: document.getElementById("windSpeedSlider"),
+    windSpeedVal: document.getElementById("windSpeedVal"),
+    windDirSlider: document.getElementById("windDirSlider"),
+    windDirVal: document.getElementById("windDirVal"),
+    infoBattery: document.getElementById("infoBattery"),
+    infoReturnHome: document.getElementById("infoReturnHome"),
+    weatherSelect: document.getElementById("weatherSelect"),
+    gpsAccuracySlider: document.getElementById("gpsAccuracySlider"),
+    gpsAccuracyVal: document.getElementById("gpsAccuracyVal"),
+    infoGpsReported: document.getElementById("infoGpsReported"),
   };
 
   // ---------------- Map loading ----------------
@@ -214,6 +227,17 @@
     els.infoFlightStatus.textContent = label;
   }
 
+  function renderFlightPhysics(data) {
+    const fp = data.flight_physics;
+    if (!fp) return;
+    els.infoBattery.textContent = `${fp.battery_remaining_after_destination_pct}%`;
+    if (fp.can_return_home) {
+      els.infoReturnHome.textContent = `Yes (${fp.battery_remaining_after_return_pct}% left)`;
+    } else {
+      els.infoReturnHome.textContent = "No \u2014 insufficient battery";
+    }
+  }
+
   // ---------------- API ----------------
 
   async function requestPath() {
@@ -225,6 +249,10 @@
         destination,
         extra_obstacles: extraObstacles,
         algorithm: els.algoSelect.value,
+        speed: els.speedSlider.value,
+        wind_speed: els.windSpeedSlider.value,
+        wind_direction: els.windDirSlider.value,
+        weather: els.weatherSelect.value,
       }),
     });
     return res.json();
@@ -275,6 +303,23 @@
     els.infoDistance.textContent = `${remaining.toFixed(1)} cells`;
     els.infoETA.textContent = `${(remaining / speed).toFixed(1)}s`;
 
+    // GPS reported position: the TRUE position (dronePos, used above for
+    // actual navigation) is never touched. This is only a DISPLAYED,
+    // jittered estimate of what a real GPS receiver would report, updated
+    // roughly once per second rather than every frame, matching how real
+    // GPS updates arrive as periodic "fixes" rather than continuously.
+    gpsFrameCounter++;
+    if (gpsFrameCounter >= 60 || gpsFrameCounter === 1) {
+      gpsFrameCounter = 0;
+      const accuracyM = parseFloat(els.gpsAccuracySlider.value);
+      const accuracyCells = accuracyM / CELL_METERS;
+      const angle = Math.random() * 2 * Math.PI;
+      const radius = Math.random() * accuracyCells;
+      const reportedX = dronePos.x + Math.cos(angle) * radius;
+      const reportedY = dronePos.y + Math.sin(angle) * radius;
+      els.infoGpsReported.textContent = `${reportedX.toFixed(1)}, ${reportedY.toFixed(1)} (\u00b1${accuracyM}m)`;
+    }
+
     drawScene();
     animFrame = requestAnimationFrame(animate);
   }
@@ -287,6 +332,21 @@
   });
   els.heightSlider.addEventListener("input", () => {
     els.heightVal.textContent = els.heightSlider.value;
+  });
+
+  const COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  function compassLabel(deg) {
+    return COMPASS_LABELS[Math.round(deg / 45) % 8];
+  }
+  els.windSpeedSlider.addEventListener("input", () => {
+    els.windSpeedVal.textContent = els.windSpeedSlider.value;
+  });
+  els.windDirSlider.addEventListener("input", () => {
+    const deg = els.windDirSlider.value;
+    els.windDirVal.textContent = `${deg}\u00b0 (${compassLabel(deg)})`;
+  });
+  els.gpsAccuracySlider.addEventListener("input", () => {
+    els.gpsAccuracyVal.textContent = els.gpsAccuracySlider.value;
   });
 
   els.startX.addEventListener("change", () => { start[0] = clampInt(els.startX.value, 0, cols - 1); drawScene(); });
@@ -315,6 +375,7 @@
       drawScene();
       return;
     }
+    renderFlightPhysics(data);
     pushLog("Safe Route Found", "ok");
     running = true; paused = false;
     stopAnimation();
@@ -336,6 +397,7 @@
       drawScene();
       return;
     }
+    renderFlightPhysics(data);
     pushLog("Safe Route Found", "ok");
     pushLog("Mission Continued");
   }

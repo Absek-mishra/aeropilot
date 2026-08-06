@@ -66,6 +66,33 @@
 </section>
 
 <section class="hud-panel" style="margin-bottom:20px;">
+  <p class="hud-panel__label">Scope &amp; Limitations</p>
+  <div style="display:flex; gap:32px; flex-wrap:wrap;">
+    <div style="flex:1; min-width:260px;">
+      <p style="font-weight:600; margin-bottom:8px;">Assumptions</p>
+      <ul>
+        <li>Air is calm and steady except for the wind speed/direction you set &mdash; no gusts or turbulence</li>
+        <li>Each grid cell represents about 25 real-world meters</li>
+        <li>The battery holds about 90 Wh, roughly a small consumer quadcopter's capacity</li>
+        <li>Power draw grows with the square of relative airspeed, the same way real aerodynamic drag behaves</li>
+        <li>Rain increases power draw by about 12% (extra rotor resistance); fog is <em>not</em> modeled as a physics effect, since fog has no meaningful effect on drag at this scale</li>
+        <li>GPS positional uncertainty is its own independent setting, not derived from weather &mdash; real GPS is only trivially affected by rain or fog</li>
+      </ul>
+    </div>
+    <div style="flex:1; min-width:260px;">
+      <p style="font-weight:600; margin-bottom:8px;">Limitations</p>
+      <ul>
+        <li>This is a software-only demonstration &mdash; no physical drone or flight controller exists</li>
+        <li>Obstacles are known coordinates in the map data, not sensor input: this is collision checking against a known map, not camera/LiDAR-based detection</li>
+        <li>No dynamic or moving obstacles (birds, other drones, pedestrians) &mdash; only static, pre-placed or user-clicked obstacles</li>
+        <li>No real GPS, compass, or IMU hardware &mdash; GPS uncertainty is a simplified, illustrative model of receiver error, not a simulation of real satellite geometry or signal physics</li>
+        <li>Weather is a simplified two-state model (Clear/Rain) affecting only flight power, not a full atmospheric simulation</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="hud-panel" style="margin-bottom:20px;">
   <p class="hud-panel__label">Future Roadmap</p>
   <div class="roadmap">
     <div>
@@ -74,19 +101,15 @@
         <li>Basic autonomous navigation</li>
         <li>Static obstacle avoidance</li>
         <li>Interactive map</li>
+        <li>Wind effect &amp; relative airspeed</li>
+        <li>Battery simulation &amp; return-home check</li>
+        <li>Weather (rain) effect on flight power</li>
+        <li>GPS positional uncertainty</li>
+        <li>Reproducible pathfinding stress-test results</li>
       </ul>
     </div>
     <div>
       <span class="version-tag">Version 2</span>
-      <ul>
-        <li>Weather</li>
-        <li>Battery simulation</li>
-        <li>Wind effect</li>
-        <li>GPS error</li>
-      </ul>
-    </div>
-    <div>
-      <span class="version-tag">Version 3</span>
       <ul>
         <li>Multiple drones</li>
         <li>Real 3D environment</li>
@@ -105,23 +128,50 @@
     <div class="dev-avatar">AP</div>
     <div>
       <p>
-        My name is [Your Name], and I recently completed my Class 12 education with a
-        science background. I have always been drawn to [what specifically pulled you
-        toward drones/AI/robotics — a moment, a video, a problem you saw, a curiosity].
+        My name is Abhishek, and I recently completed my Class 12 education with a
+        science background. My interest in this space started at the end of Class 10,
+        when I decided I wanted to combine computer engineering with aerospace —
+        specifically through embedded systems.
       </p>
       <p>
-        This project came from [why you chose this project specifically — e.g. an
-        interest in how machines make decisions on their own, or a fascination with
-        autonomous systems].
+        While researching how that combination actually works in practice, I learned
+        that the software controlling a drone's flight is itself a form of embedded
+        programming — code written to run on hardware, making real-time decisions with
+        no one at the keyboard. That discovery is what this project came from: I wanted
+        to actually build that decision-making logic myself, even before I had the
+        hardware to run it on.
       </p>
       <p>
-        Going forward, I want to [a concrete goal — e.g. study computer science and
-        robotics, build real autonomous systems, work on AI-driven navigation for
-        real-world use cases like delivery drones or disaster response]. This project
-        represents my first step toward that goal — starting with the software logic
-        before eventually working with real hardware.
+        Going forward, I want to study computer science with a focus on aerospace and
+        embedded systems, and eventually work on real autonomous flight software. This
+        project represents my first step toward that goal — starting with the software
+        logic before eventually working with real hardware.
       </p>
     </div>
+  </div>
+</section>
+<section class="hud-panel">
+  <p class="hud-panel__label">Part of a Larger Portfolio</p>
+  <p>
+    AeroPilot shares real engineering DNA with my other project, <strong>AeroSim</strong>,
+    a Formula 1 aerodynamics simulator. Both use the exact same headwind/tailwind vector
+    math &mdash; relative speed = ground speed + wind speed &middot; cos(wind direction
+    &minus; heading) &mdash; just adapted from aerodynamic drag on a race car to flight
+    energy on a drone.
+  </p>
+  <p style="margin-top:10px;">
+    <a href="https://github.com/Absek-mishra/aerosim" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline;">
+      View AeroSim on GitHub &rarr;
+    </a>
+  </p>
+</section>
+
+<section class="hud-panel" style="margin-top:20px;">
+  <p class="hud-panel__label">Contact</p>
+  <div style="display:flex; gap:16px; flex-wrap:wrap;">
+    <a href="mailto:abhishekmishra99091@gmail.com" style="color:inherit;">Email</a>
+    <a href="https://github.com/Absek-mishra" target="_blank" rel="noopener" style="color:inherit;">GitHub</a>
+    <a href="https://www.linkedin.com/in/abhishek-mishra-b65843378" target="_blank" rel="noopener" style="color:inherit;">LinkedIn</a>
   </div>
 </section>
 {% endblock %}

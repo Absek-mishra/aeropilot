@@ -35,6 +35,29 @@
     </div>
 
     <div class="control-group">
+      <label>Wind Speed (m/s) <span class="range-value" id="windSpeedVal">0</span></label>
+      <input type="range" id="windSpeedSlider" min="0" max="15" value="0">
+    </div>
+
+    <div class="control-group">
+      <label>Wind Direction <span class="range-value" id="windDirVal">0&deg; (N)</span></label>
+      <input type="range" id="windDirSlider" min="0" max="359" value="0">
+    </div>
+
+    <div class="control-group">
+      <label>Weather Condition</label>
+      <select id="weatherSelect">
+        <option value="clear">Clear</option>
+        <option value="rain">Rain</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>GPS Accuracy (&plusmn;m) <span class="range-value" id="gpsAccuracyVal">5</span></label>
+      <input type="range" id="gpsAccuracySlider" min="0" max="20" value="5">
+    </div>
+
+    <div class="control-group">
       <label>Algorithm</label>
       <select id="algoSelect" style="width:100%; background:var(--bg-navy); border:1px solid var(--line); color:var(--text-primary); font-family:var(--font-mono); padding:8px 9px; border-radius:4px;">
         <option value="astar">A* (recommended)</option>
@@ -87,7 +110,15 @@
       <div class="row"><span>Obstacles Detected</span><span id="infoObstacles">0</span></div>
       <div class="row"><span>Flight Status</span><span><span class="flight-status idle" id="infoFlightStatus">Idle</span></span></div>
       <div class="row"><span>Mission Status</span><span id="infoMission">Standing By</span></div>
-      <div class="row"><span>Est. Time Remaining</span><span id="infoETA">—</span></div>
+    <div class="row"><span>Est. Time Remaining</span><span id="infoETA">—</span></div>
+
+  <p style="grid-column: 1 / -1; text-align:center; font-size:0.78rem; opacity:0.6; margin-top:6px;">
+    <a href="{{ url_for('about') }}" style="color:inherit;">How this works, and what it assumes &rarr;</a>
+  </p>
+
+      <div class="row"><span>Battery Remaining</span><span id="infoBattery">—</span></div>
+      <div class="row"><span>Return-Home Status</span><span id="infoReturnHome">—</span></div>
+      <div class="row"><span>GPS Reported Position</span><span id="infoGpsReported">—</span></div>
     </div>
   </div>
 

@@ -15,6 +15,7 @@ not sensor/computer-vision based detection.
 
 import heapq
 import json
+import math
 import os
 import time
 
@@ -214,6 +215,118 @@ def nearest_free_cell(grid, point):
     return (x, y)
 
 
+# ----------------------------------------------------------------------
+# Flight physics (wind + battery)
+#
+# The existing Drone Speed slider (1-10) already drives the visual
+# animation ("cells per second") and stays completely untouched here.
+# GROUND_SPEED_MS_PER_UNIT gives that SAME slider value a separate,
+# real-world meaning for physics: slider=1 -> 3 m/s (10.8 km/h),
+# slider=10 -> 30 m/s (108 km/h) -- a realistic range for a small
+# delivery-class drone.
+#
+# The drone always targets its set GROUND speed (arrival time is not
+# affected by wind); wind instead changes how hard the motors have to
+# work to hold that ground speed, which changes ENERGY cost. This
+# mirrors AeroSim's headwind/tailwind vector math exactly, just
+# relabeled from aerodynamic drag to flight energy.
+# ----------------------------------------------------------------------
+
+CELL_METERS = 25
+# Each grid cell = ~25 real-world meters. The 44x26 grid becomes a
+# ~1.1km x 0.65km area -- a plausible small urban district.
+
+GROUND_SPEED_MS_PER_UNIT = 3.0
+
+BATTERY_CAPACITY_WH = 90.0
+# Typical small-quadcopter battery capacity (Mavic-class).
+
+HOVER_POWER_W = 180.0
+# Baseline power draw just to stay airborne at zero relative airspeed.
+
+DRAG_POWER_COEFFICIENT = 0.8
+# Extra power scales with relative airspeed squared (same "drag scales
+# with v^2" principle as AeroSim). At a 15 m/s cruise this roughly
+# doubles total power draw versus pure hover -- a realistic ballpark.
+
+RAIN_POWER_MULTIPLIER = 1.12
+# Rain adds power draw from water resistance on the rotors and reduced
+# motor/battery efficiency when wet -- a real, documented effect,
+# generally reported in the 10-15% range for small multirotors.
+#
+# Fog is deliberately NOT modeled as a power or GPS effect here: fog has
+# no meaningful aerodynamic difference from clear air at these scales,
+# and real GPS (a satellite radio signal) is only trivially affected by
+# fog or rain in practice -- claiming a bigger effect than that would be
+# exactly the kind of overclaiming this project has tried to avoid
+# throughout. GPS uncertainty below is modeled as its own independent
+# setting instead, representing receiver/satellite-geometry variability.
+
+
+def heading_degrees(from_point, to_point):
+    """Compass bearing of travel for one path segment: 0=North, 90=East,
+    180=South, 270=West. Canvas y increases downward, so -y = North."""
+    dx = to_point[0] - from_point[0]
+    dy = to_point[1] - from_point[1]
+    if dx == 0 and dy == 0:
+        return 0.0
+    return math.degrees(math.atan2(dx, -dy)) % 360
+
+
+def relative_airspeed_ms(ground_speed_ms, wind_speed_ms, wind_direction_deg, heading_deg):
+    """wind_direction is where the wind blows FROM. When wind_direction
+    equals heading (wind source = direction of travel), that's a
+    headwind -> increases relative airspeed. Deliberately NOT floored
+    at zero: a tailwind stronger than ground speed means the drone must
+    actively brake against it, which also costs energy -- squaring this
+    value in the power formula handles that correctly either way."""
+    angle_diff = math.radians(wind_direction_deg - heading_deg)
+    return ground_speed_ms + wind_speed_ms * math.cos(angle_diff)
+
+
+def compute_flight_physics(path, ground_speed_ms, wind_speed_ms, wind_direction_deg, weather="clear"):
+    total_distance_m = 0.0
+    total_energy_wh = 0.0
+    total_time_s = 0.0
+
+    for i in range(1, len(path)):
+        a, b = path[i - 1], path[i]
+        seg_m = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 * CELL_METERS
+        heading = heading_degrees(a, b)
+        v_rel = relative_airspeed_ms(ground_speed_ms, wind_speed_ms, wind_direction_deg, heading)
+        power_w = HOVER_POWER_W + DRAG_POWER_COEFFICIENT * (v_rel ** 2)
+        if weather == "rain":
+            power_w *= RAIN_POWER_MULTIPLIER
+        seg_time_s = seg_m / ground_speed_ms if ground_speed_ms > 0 else 0
+
+        total_distance_m += seg_m
+        total_time_s += seg_time_s
+        total_energy_wh += power_w * (seg_time_s / 3600)
+
+    return {
+        "distance_m": round(total_distance_m, 1),
+        "energy_wh": round(total_energy_wh, 2),
+        "time_s": round(total_time_s, 1),
+    }
+
+
+def battery_report(outbound_path, ground_speed_ms, wind_speed_ms, wind_direction_deg, weather="clear"):
+    outbound = compute_flight_physics(outbound_path, ground_speed_ms, wind_speed_ms, wind_direction_deg, weather)
+    ret = compute_flight_physics(list(reversed(outbound_path)), ground_speed_ms, wind_speed_ms, wind_direction_deg, weather)
+
+    remaining_after_dest = BATTERY_CAPACITY_WH - outbound["energy_wh"]
+    remaining_after_return = remaining_after_dest - ret["energy_wh"]
+
+    return {
+        "outbound": outbound,
+        "return": ret,
+        "battery_capacity_wh": BATTERY_CAPACITY_WH,
+        "battery_remaining_after_destination_pct": round(remaining_after_dest / BATTERY_CAPACITY_WH * 100, 1),
+        "battery_remaining_after_return_pct": round(remaining_after_return / BATTERY_CAPACITY_WH * 100, 1),
+        "can_return_home": remaining_after_dest >= ret["energy_wh"],
+    }
+
+
 def build_log(result, algorithm_label):
     steps = ["Mission Started", "Reading Map Data"]
     if result["nodes_explored"] and result.get("path"):
@@ -281,6 +394,12 @@ def api_pathfind():
     extra_obstacles = data.get("extra_obstacles", [])
     algorithm_choice = data.get("algorithm", "astar")
 
+    speed_units = data.get("speed", map_data["default_speed"])
+    wind_speed_ms = data.get("wind_speed", 0)
+    wind_direction_deg = data.get("wind_direction", 0)
+    weather = data.get("weather", "clear")
+    ground_speed_ms = float(speed_units) * GROUND_SPEED_MS_PER_UNIT
+
     grid = build_grid(map_data, extra_obstacles)
     start = nearest_free_cell(grid, start)
     destination = nearest_free_cell(grid, destination)
@@ -306,6 +425,10 @@ def api_pathfind():
         response["result"] = result
         response["path"] = result["path"]
         response["log"] = build_log(result, label)
+
+    response["flight_physics"] = battery_report(
+        response["path"], ground_speed_ms, float(wind_speed_ms), float(wind_direction_deg), weather
+    )
 
     return jsonify(response)
 
