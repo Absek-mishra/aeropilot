@@ -148,6 +148,22 @@ MIT — see `LICENSE`.
 
 ## Version History
 
+**v1.1.1**
+- GPS reported position now refreshes about once per second, as described
+  above (it was updating every frame)
+- Dropping an obstacle while the drone is paused now triggers a re-route on
+  Resume (before, the drone flew straight through it)
+- Drone movement and the time-remaining readout are now time-based, so
+  speed no longer depends on the screen's refresh rate
+- The API validates its input and returns a 400 error instead of crashing;
+  when no route exists it no longer reports a full battery
+- Diagonal step cost uses the exact value of the square root of 2, so A*
+  stays strictly optimal
+- The server only listens on this computer and debug mode is opt-in
+  (`AEROPILOT_DEBUG=1`)
+- Repeat clicks on the same cell no longer inflate the obstacle count
+- Footer and dashboard version numbers now match this history
+
 **v1.1**
 - Wind speed/direction inputs, with real headwind/tailwind physics
 - Battery drain and return-home range checking, driven by that same

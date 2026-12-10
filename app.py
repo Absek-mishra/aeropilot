@@ -30,6 +30,11 @@ FREE = 0
 OBSTACLE = 1
 RESTRICTED = 2
 
+# Exact diagonal step cost. The old rounded value (1.4142) was slightly
+# smaller than the true diagonal, which made the Euclidean heuristic
+# very slightly inadmissible.
+DIAGONAL_COST = math.sqrt(2)
+
 
 # ----------------------------------------------------------------------
 # Map / grid helpers
@@ -87,7 +92,7 @@ def neighbors(grid, node):
             if nx != x and ny != y:
                 if not is_walkable(grid, nx, y) or not is_walkable(grid, x, ny):
                     continue
-            cost = 1.4142 if nx != x and ny != y else 1.0
+            cost = DIAGONAL_COST if nx != x and ny != y else 1.0
             result.append(((nx, ny), cost))
     return result
 
@@ -327,10 +332,10 @@ def battery_report(outbound_path, ground_speed_ms, wind_speed_ms, wind_direction
     }
 
 
-def build_log(result, algorithm_label):
+def build_log(result, algorithm_label, has_extra_obstacles=False):
     steps = ["Mission Started", "Reading Map Data"]
-    if result["nodes_explored"] and result.get("path"):
-        steps.append(f"Obstacle Registered in Path")
+    if has_extra_obstacles:
+        steps.append("Obstacle Registered in Path")
     steps.append(f"Calculating Route ({algorithm_label})")
     if result["found"]:
         steps.append("Safe Route Found")
@@ -386,7 +391,9 @@ def api_pathfind():
       "algorithm": "astar" | "dijkstra" | "compare"
     }
     """
-    data = request.get_json(force=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object."}), 400
     map_data = load_map()
 
     start = data.get("start", map_data["default_start"])
@@ -394,11 +401,26 @@ def api_pathfind():
     extra_obstacles = data.get("extra_obstacles", [])
     algorithm_choice = data.get("algorithm", "astar")
 
-    speed_units = data.get("speed", map_data["default_speed"])
-    wind_speed_ms = data.get("wind_speed", 0)
-    wind_direction_deg = data.get("wind_direction", 0)
     weather = data.get("weather", "clear")
-    ground_speed_ms = float(speed_units) * GROUND_SPEED_MS_PER_UNIT
+
+    # Validate everything the client sends, so bad input gives a clear
+    # 400 instead of a 500 crash.
+    try:
+        speed_units = float(data.get("speed", map_data["default_speed"]))
+        wind_speed_ms = float(data.get("wind_speed", 0))
+        wind_direction_deg = float(data.get("wind_direction", 0))
+        start = [int(start[0]), int(start[1])]
+        destination = [int(destination[0]), int(destination[1])]
+        extra_obstacles = [[int(p[0]), int(p[1])] for p in extra_obstacles]
+    except (TypeError, ValueError, IndexError):
+        return jsonify({"error": "Invalid numeric input."}), 400
+    if not 0 <= speed_units <= 100 or not 0 <= wind_speed_ms <= 100:
+        return jsonify({"error": "Speed or wind speed out of range."}), 400
+    if weather not in ("clear", "rain"):
+        weather = "clear"
+    if algorithm_choice not in ("astar", "dijkstra", "compare"):
+        algorithm_choice = "astar"
+    ground_speed_ms = speed_units * GROUND_SPEED_MS_PER_UNIT
 
     grid = build_grid(map_data, extra_obstacles)
     start = nearest_free_cell(grid, start)
@@ -412,7 +434,7 @@ def api_pathfind():
         response["astar"] = a_result
         response["dijkstra"] = d_result
         response["path"] = a_result["path"]
-        response["log"] = build_log(a_result, "A* vs Dijkstra")
+        response["log"] = build_log(a_result, "A* vs Dijkstra", bool(extra_obstacles))
         efficiency = None
         if a_result["found"] and a_result["path_length"] > 0:
             efficiency = round(d_result["path_length"] / a_result["path_length"], 3) \
@@ -424,14 +446,27 @@ def api_pathfind():
         result = fn(grid, start, destination)
         response["result"] = result
         response["path"] = result["path"]
-        response["log"] = build_log(result, label)
+        response["log"] = build_log(result, label, bool(extra_obstacles))
 
-    response["flight_physics"] = battery_report(
-        response["path"], ground_speed_ms, float(wind_speed_ms), float(wind_direction_deg), weather
-    )
+    # No route means no flight, so there is no battery figure to report
+    # (before this, an empty path reported 100% battery and "can return").
+    if response["path"]:
+        response["flight_physics"] = battery_report(
+            response["path"], ground_speed_ms, wind_speed_ms, wind_direction_deg, weather
+        )
+    else:
+        response["flight_physics"] = None
 
     return jsonify(response)
 
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    # Debug mode and network exposure together would let anyone on the
+    # same Wi-Fi run code through Flask's debugger, so debug is opt-in and
+    # the server only listens on this computer by default.
+    #   Windows PowerShell:  $env:AEROPILOT_DEBUG="1"; python app.py
+    app.run(
+        debug=os.environ.get("AEROPILOT_DEBUG") == "1",
+        host="127.0.0.1",
+        port=5000,
+    )

@@ -26,6 +26,9 @@
   let paused = false;
   let pathIndex = 0;
   let subT = 0;
+  let lastTs = null;           // previous animation timestamp (ms)
+  let pendingReroute = false;  // obstacle dropped while paused
+  const CELLS_PER_SEC_PER_UNIT = 1.2; // visual speed: slider 1 = 1.2 cells/s
 
   const els = {
     startX: document.getElementById("startX"),
@@ -241,7 +244,8 @@
   // ---------------- API ----------------
 
   async function requestPath() {
-    const res = await fetch("/api/pathfind", {
+    try {
+      const res = await fetch("/api/pathfind", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -254,8 +258,13 @@
         wind_direction: els.windDirSlider.value,
         weather: els.weatherSelect.value,
       }),
-    });
-    return res.json();
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } catch (err) {
+      pushLog("Server error: could not calculate a route", "warn");
+      return null;
+    }
   }
 
   // ---------------- Animation ----------------
@@ -265,8 +274,13 @@
     animFrame = null;
   }
 
-  function animate() {
+  function animate(ts) {
     if (!running || paused) return;
+    // Time-based movement so the drone flies at the same speed on a 60 Hz
+    // and a 144 Hz screen. dt is capped so a background tab doesn't teleport it.
+    if (ts === undefined) ts = performance.now();
+    const dt = lastTs === null ? 1 / 60 : Math.min((ts - lastTs) / 1000, 0.1);
+    lastTs = ts;
     if (!currentPath.length || pathIndex >= currentPath.length - 1) {
       running = false;
       setFlightStatus("arrived", "Arrived");
@@ -282,7 +296,7 @@
     const [ax, ay] = currentPath[pathIndex];
     const [bx, by] = currentPath[pathIndex + 1];
     const segLen = Math.hypot(bx - ax, by - ay) || 1;
-    subT += (speed * 0.02) / segLen;
+    subT += (speed * CELLS_PER_SEC_PER_UNIT * dt) / segLen;
 
     if (subT >= 1) {
       subT = 0;
@@ -301,16 +315,15 @@
 
     els.infoCurrent.textContent = `${dronePos.x.toFixed(1)}, ${dronePos.y.toFixed(1)}`;
     els.infoDistance.textContent = `${remaining.toFixed(1)} cells`;
-    els.infoETA.textContent = `${(remaining / speed).toFixed(1)}s`;
+    els.infoETA.textContent = `${(remaining / (speed * CELLS_PER_SEC_PER_UNIT)).toFixed(1)}s`;
 
     // GPS reported position: the TRUE position (dronePos, used above for
     // actual navigation) is never touched. This is only a DISPLAYED,
     // jittered estimate of what a real GPS receiver would report, updated
     // roughly once per second rather than every frame, matching how real
     // GPS updates arrive as periodic "fixes" rather than continuously.
-    gpsFrameCounter++;
-    if (gpsFrameCounter >= 60 || gpsFrameCounter === 1) {
-      gpsFrameCounter = 0;
+    // (One fix per 60 frames: the old "=== 1" test re-fired every frame.)
+    if (gpsFrameCounter % 60 === 0) {
       const accuracyM = parseFloat(els.gpsAccuracySlider.value);
       const accuracyCells = accuracyM / CELL_METERS;
       const angle = Math.random() * 2 * Math.PI;
@@ -319,6 +332,7 @@
       const reportedY = dronePos.y + Math.sin(angle) * radius;
       els.infoGpsReported.textContent = `${reportedX.toFixed(1)}, ${reportedY.toFixed(1)} (\u00b1${accuracyM}m)`;
     }
+    gpsFrameCounter++;
 
     drawScene();
     animFrame = requestAnimationFrame(animate);
@@ -366,7 +380,14 @@
     pushLog("Mission Started");
     pushLog("Reading Map Data");
 
+    gpsFrameCounter = 0;
+    pendingReroute = false;
     const data = await requestPath();
+    if (!data) {
+      setFlightStatus("idle", "Idle");
+      els.infoMission.textContent = "Standing By";
+      return;
+    }
     currentPath = data.path || [];
     if (!currentPath.length) {
       setFlightStatus("blocked", "Blocked");
@@ -379,6 +400,7 @@
     pushLog("Safe Route Found", "ok");
     running = true; paused = false;
     stopAnimation();
+    lastTs = null;
     animate();
   }
 
@@ -387,6 +409,7 @@
     pushLog("Obstacle Registered in Path", "warn");
     pushLog("Calculating New Route");
     const data = await requestPath();
+    if (!data) return; // keep flying the old route if the server failed
     currentPath = data.path || [];
     pathIndex = 0; subT = 0;
     if (!currentPath.length) {
@@ -408,11 +431,18 @@
     const scaleY = canvas.height / rect.height;
     const gx = Math.floor(((e.clientX - rect.left) * scaleX) / cell);
     const gy = Math.floor(((e.clientY - rect.top) * scaleY) / cell);
+    // Ignore repeat clicks on the same cell and clicks on start/destination.
+    const duplicate = extraObstacles.some(([ox, oy]) => ox === gx && oy === gy);
+    const onMarker = (gx === start[0] && gy === start[1]) ||
+                     (gx === destination[0] && gy === destination[1]);
+    if (duplicate || onMarker) return;
     extraObstacles.push([gx, gy]);
     els.infoObstacles.textContent = extraObstacles.length;
     drawScene();
     if (running && !paused) {
       await rerouteFromCurrentPosition();
+    } else if (running && paused) {
+      pendingReroute = true; // re-route as soon as the drone resumes
     }
   });
 
@@ -426,17 +456,23 @@
     pushLog("Mission Paused");
   });
 
-  els.btnResume.addEventListener("click", () => {
+  els.btnResume.addEventListener("click", async () => {
     if (!running || !paused) return;
-    paused = false;
     setFlightStatus("flying", "Flying");
     els.infoMission.textContent = "Mission In Progress";
     pushLog("Mission Resumed");
+    if (pendingReroute) {
+      pendingReroute = false;
+      await rerouteFromCurrentPosition(); // paused is still true: drone holds still
+      if (!running) return;
+    }
+    paused = false;
+    lastTs = null;
     animate();
   });
 
   els.btnReset.addEventListener("click", () => {
-    running = false; paused = false;
+    running = false; paused = false; pendingReroute = false;
     stopAnimation();
     currentPath = [];
     extraObstacles = [];

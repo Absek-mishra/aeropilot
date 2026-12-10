@@ -110,12 +110,7 @@
       <div class="row"><span>Obstacles Detected</span><span id="infoObstacles">0</span></div>
       <div class="row"><span>Flight Status</span><span><span class="flight-status idle" id="infoFlightStatus">Idle</span></span></div>
       <div class="row"><span>Mission Status</span><span id="infoMission">Standing By</span></div>
-    <div class="row"><span>Est. Time Remaining</span><span id="infoETA">—</span></div>
-
-  <p style="grid-column: 1 / -1; text-align:center; font-size:0.78rem; opacity:0.6; margin-top:6px;">
-    <a href="{{ url_for('about') }}" style="color:inherit;">How this works, and what it assumes &rarr;</a>
-  </p>
-
+      <div class="row"><span>Est. Time Remaining</span><span id="infoETA">—</span></div>
       <div class="row"><span>Battery Remaining</span><span id="infoBattery">—</span></div>
       <div class="row"><span>Return-Home Status</span><span id="infoReturnHome">—</span></div>
       <div class="row"><span>GPS Reported Position</span><span id="infoGpsReported">—</span></div>
@@ -123,6 +118,10 @@
   </div>
 
 </div>
+
+<p style="text-align:center; font-size:0.78rem; opacity:0.6; margin-top:10px;">
+  <a href="{{ url_for('about') }}" style="color:inherit;">How this works, and what it assumes &rarr;</a>
+</p>
 {% endblock %}
 
 {% block extra_scripts %}
