@@ -332,6 +332,17 @@ def battery_report(outbound_path, ground_speed_ms, wind_speed_ms, wind_direction
     }
 
 
+def battery_profile(flown_path, path, ground_speed_ms, wind_speed_ms, wind_direction_deg, weather="clear"):
+    """Battery % at each cell of the current route, counting the cells
+    already flown before a re-route. The page uses this to show the
+    battery level during the flight, not only at the end."""
+    profile = []
+    for i in range(1, len(path) + 1):
+        used = compute_flight_physics(flown_path + path[:i], ground_speed_ms, wind_speed_ms, wind_direction_deg, weather)
+        profile.append((BATTERY_CAPACITY_WH - used["energy_wh"]) / BATTERY_CAPACITY_WH * 100)
+    return profile
+
+
 def build_log(result, algorithm_label, has_extra_obstacles=False):
     steps = ["Mission Started", "Reading Map Data"]
     if has_extra_obstacles:
@@ -412,6 +423,7 @@ def api_pathfind():
         start = [int(start[0]), int(start[1])]
         destination = [int(destination[0]), int(destination[1])]
         extra_obstacles = [[int(p[0]), int(p[1])] for p in extra_obstacles]
+        flown_path = [(int(p[0]), int(p[1])) for p in data.get("flown_path", [])]
     except (TypeError, ValueError, IndexError):
         return jsonify({"error": "Invalid numeric input."}), 400
     if not 0 <= speed_units <= 100 or not 0 <= wind_speed_ms <= 100:
@@ -452,7 +464,10 @@ def api_pathfind():
     # (before this, an empty path reported 100% battery and "can return").
     if response["path"]:
         response["flight_physics"] = battery_report(
-            response["path"], ground_speed_ms, wind_speed_ms, wind_direction_deg, weather
+            flown_path + response["path"], ground_speed_ms, wind_speed_ms, wind_direction_deg, weather
+        )
+        response["battery_profile_pct"] = battery_profile(
+            flown_path, response["path"], ground_speed_ms, wind_speed_ms, wind_direction_deg, weather
         )
     else:
         response["flight_physics"] = None

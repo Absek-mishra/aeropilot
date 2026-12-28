@@ -17,6 +17,7 @@
   let destination = [41, 23];
   let extraObstacles = []; // user-placed, this run only
   let currentPath = [];
+  let flownPath = [];          // cells already flown before the last re-route
   let dronePos = null;         // {x, y} in grid-float coords, current position
   let animFrame = null;
   let gpsFrameCounter = 0;
@@ -24,6 +25,7 @@
   const CELL_METERS = 25; // must match app.py's CELL_METERS
   let running = false;
   let paused = false;
+  let batteryProfile = [];     // battery % at each cell of currentPath
   let pathIndex = 0;
   let subT = 0;
   let lastTs = null;           // previous animation timestamp (ms)
@@ -57,6 +59,7 @@
     windSpeedVal: document.getElementById("windSpeedVal"),
     windDirSlider: document.getElementById("windDirSlider"),
     windDirVal: document.getElementById("windDirVal"),
+    infoBatteryNow: document.getElementById("infoBatteryNow"),
     infoBattery: document.getElementById("infoBattery"),
     infoReturnHome: document.getElementById("infoReturnHome"),
     weatherSelect: document.getElementById("weatherSelect"),
@@ -230,7 +233,27 @@
     els.infoFlightStatus.textContent = label;
   }
 
+  // Battery level at the drone's current position, between two path cells.
+  function renderBatteryNow() {
+    if (!batteryProfile.length) return;
+    const from = batteryProfile[Math.min(pathIndex, batteryProfile.length - 1)];
+    const to = batteryProfile[Math.min(pathIndex + 1, batteryProfile.length - 1)];
+    els.infoBatteryNow.textContent = `${(from + (to - from) * subT).toFixed(1)}%`;
+  }
+
+  // One simulated GPS fix: the true position plus a random error.
+  function renderGpsReported() {
+    const accuracyM = parseFloat(els.gpsAccuracySlider.value);
+    const accuracyCells = accuracyM / CELL_METERS;
+    const angle = Math.random() * 2 * Math.PI;
+    const radius = Math.random() * accuracyCells;
+    const reportedX = dronePos.x + Math.cos(angle) * radius;
+    const reportedY = dronePos.y + Math.sin(angle) * radius;
+    els.infoGpsReported.textContent = `${reportedX.toFixed(1)}, ${reportedY.toFixed(1)} (\u00b1${accuracyM}m)`;
+  }
+
   function renderFlightPhysics(data) {
+    batteryProfile = data.battery_profile_pct || [];
     const fp = data.flight_physics;
     if (!fp) return;
     els.infoBattery.textContent = `${fp.battery_remaining_after_destination_pct}%`;
@@ -243,7 +266,7 @@
 
   // ---------------- API ----------------
 
-  async function requestPath() {
+  async function requestPath(flown = []) {
     try {
       const res = await fetch("/api/pathfind", {
       method: "POST",
@@ -252,6 +275,7 @@
         start: dronePos ? [Math.round(dronePos.x), Math.round(dronePos.y)] : start,
         destination,
         extra_obstacles: extraObstacles,
+        flown_path: flown,
         algorithm: els.algoSelect.value,
         speed: els.speedSlider.value,
         wind_speed: els.windSpeedSlider.value,
@@ -287,6 +311,8 @@
       els.infoMission.textContent = "Mission Complete";
       els.infoETA.textContent = "0s";
       els.infoDistance.textContent = "0 cells";
+      renderBatteryNow();
+      renderGpsReported(); // final fix, so it matches where the drone landed
       pushLog("Destination Reached", "ok");
       drawScene();
       return;
@@ -313,6 +339,7 @@
       return acc + Math.hypot(cx - px, cy - py);
     }, 0);
 
+    renderBatteryNow();
     els.infoCurrent.textContent = `${dronePos.x.toFixed(1)}, ${dronePos.y.toFixed(1)}`;
     els.infoDistance.textContent = `${remaining.toFixed(1)} cells`;
     els.infoETA.textContent = `${(remaining / (speed * CELLS_PER_SEC_PER_UNIT)).toFixed(1)}s`;
@@ -324,13 +351,7 @@
     // GPS updates arrive as periodic "fixes" rather than continuously.
     // (One fix per 60 frames: the old "=== 1" test re-fired every frame.)
     if (gpsFrameCounter % 60 === 0) {
-      const accuracyM = parseFloat(els.gpsAccuracySlider.value);
-      const accuracyCells = accuracyM / CELL_METERS;
-      const angle = Math.random() * 2 * Math.PI;
-      const radius = Math.random() * accuracyCells;
-      const reportedX = dronePos.x + Math.cos(angle) * radius;
-      const reportedY = dronePos.y + Math.sin(angle) * radius;
-      els.infoGpsReported.textContent = `${reportedX.toFixed(1)}, ${reportedY.toFixed(1)} (\u00b1${accuracyM}m)`;
+      renderGpsReported();
     }
     gpsFrameCounter++;
 
@@ -371,6 +392,7 @@
   function clampInt(v, min, max) { return Math.max(min, Math.min(max, parseInt(v, 10) || 0)); }
 
   async function startMission() {
+    flownPath = [];
     extraObstacles = [];
     dronePos = { x: start[0], y: start[1] };
     pathIndex = 0; subT = 0;
@@ -408,8 +430,11 @@
     if (!running) return;
     pushLog("Obstacle Registered in Path", "warn");
     pushLog("Calculating New Route");
-    const data = await requestPath();
+    // Send the part already flown, so its battery use still counts.
+    const flown = flownPath.concat(currentPath.slice(0, pathIndex + 1));
+    const data = await requestPath(flown);
     if (!data) return; // keep flying the old route if the server failed
+    flownPath = flown;
     currentPath = data.path || [];
     pathIndex = 0; subT = 0;
     if (!currentPath.length) {
@@ -483,6 +508,8 @@
     els.infoCurrent.textContent = "—";
     els.infoDistance.textContent = "—";
     els.infoETA.textContent = "—";
+    batteryProfile = [];
+    els.infoBatteryNow.textContent = "—";
     updateInfoStatic();
     els.log.innerHTML = '<div class="log-line">System reset. Press Start to begin mission.<span class="cursor"></span></div>';
     drawScene();
